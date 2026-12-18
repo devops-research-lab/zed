@@ -1,20 +1,14 @@
-# Generated from xtask::workflows::deploy_collab
-# Rebuild with `cargo xtask workflows`.
 name: deploy_collab
 env:
   DOCKER_BUILDKIT: '1'
 on:
-  push:
-    tags:
-    - collab-production
-    - collab-staging
+  push: null
 permissions:
   contents: read
 jobs:
   style:
-    if: (github.repository_owner == 'zed-industries' || github.repository_owner == 'zed-extensions')
     name: Check formatting and Clippy lints
-    runs-on: namespace-profile-16x32-ubuntu-2204
+    runs-on: ubuntu-latest
     env:
       CC: clang
       CXX: clang++
@@ -25,9 +19,11 @@ jobs:
         clean: false
         fetch-depth: 0
     - name: steps::setup_cargo_config
-      run: |
-        mkdir -p ./../.cargo
+      run: 'mkdir -p ./../.cargo
+
         cp ./.cargo/ci-config.toml ./../.cargo/config.toml
+
+        '
     - name: steps::cache_rust_dependencies_namespace
       uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
       with:
@@ -45,7 +41,7 @@ jobs:
     needs:
     - style
     name: Run tests
-    runs-on: namespace-profile-16x32-ubuntu-2204
+    runs-on: ubuntu-latest
     env:
       CC: clang
       CXX: clang++
@@ -56,9 +52,11 @@ jobs:
         clean: false
         fetch-depth: 0
     - name: steps::setup_cargo_config
-      run: |
-        mkdir -p ./../.cargo
+      run: 'mkdir -p ./../.cargo
+
         cp ./.cargo/ci-config.toml ./../.cargo/config.toml
+
+        '
     - name: steps::cache_rust_dependencies_namespace
       uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
       with:
@@ -83,13 +81,14 @@ jobs:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
         - 5432:5432
-        options: --health-cmd pg_isready --health-interval 500ms --health-timeout 5s --health-retries 10
+        options: --health-cmd pg_isready --health-interval 500ms --health-timeout 5s --health-retries
+          10
   publish:
     needs:
     - style
     - tests
     name: Publish collab server image
-    runs-on: namespace-profile-16x32-ubuntu-2204
+    runs-on: ubuntu-latest
     steps:
     - name: deploy_collab::publish::install_doctl
       uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f
@@ -102,20 +101,15 @@ jobs:
       with:
         clean: false
     - name: deploy_collab::publish::build_docker_image
-      run: |
-        docker build -f Dockerfile-collab \
-          --build-arg "GITHUB_SHA=$GITHUB_SHA" \
-          --tag "registry.digitalocean.com/zed/collab:$GITHUB_SHA" \
-          .
-    - name: deploy_collab::publish::publish_docker_image
-      run: docker push "registry.digitalocean.com/zed/collab:${GITHUB_SHA}"
+      run: "docker build -f Dockerfile-collab \\\n  --build-arg \"GITHUB_SHA=$GITHUB_SHA\" \\\n  --tag\
+        \ \"registry.digitalocean.com/zed/collab:$GITHUB_SHA\" \\\n  .\n"
     - name: deploy_collab::publish::prune_docker_system
       run: docker system prune --filter 'until=72h' -f
   deploy:
     needs:
     - publish
     name: Deploy new server image
-    runs-on: namespace-profile-16x32-ubuntu-2204
+    runs-on: ubuntu-latest
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -130,43 +124,22 @@ jobs:
       env:
         CLUSTER_NAME: ${{ secrets.CLUSTER_NAME }}
     - name: deploy_collab::deploy::start_rollout
-      run: |
-        set -eu
-        if [[ $GITHUB_REF_NAME = "collab-production" ]]; then
-          export ZED_KUBE_NAMESPACE=production
-          export ZED_COLLAB_LOAD_BALANCER_SIZE_UNIT=10
-          export ZED_API_LOAD_BALANCER_SIZE_UNIT=2
-        elif [[ $GITHUB_REF_NAME = "collab-staging" ]]; then
-          export ZED_KUBE_NAMESPACE=staging
-          export ZED_COLLAB_LOAD_BALANCER_SIZE_UNIT=1
-          export ZED_API_LOAD_BALANCER_SIZE_UNIT=1
-        else
-          echo "cowardly refusing to deploy from an unknown branch"
-          exit 1
-        fi
-
-        echo "Deploying collab:$GITHUB_SHA to $ZED_KUBE_NAMESPACE"
-
-        source script/lib/deploy-helpers.sh
-        export_vars_for_environment "$ZED_KUBE_NAMESPACE"
-
-        ZED_DO_CERTIFICATE_ID="$(doctl compute certificate list --format ID --no-header)"
-        export ZED_DO_CERTIFICATE_ID
-        export ZED_IMAGE_ID="registry.digitalocean.com/zed/collab:${GITHUB_SHA}"
-
-        export ZED_SERVICE_NAME=collab
-        export ZED_LOAD_BALANCER_SIZE_UNIT=$ZED_COLLAB_LOAD_BALANCER_SIZE_UNIT
-        export DATABASE_MAX_CONNECTIONS=850
-        envsubst < crates/collab/k8s/collab.template.yml | kubectl apply -f -
-        kubectl -n "$ZED_KUBE_NAMESPACE" rollout status "deployment/$ZED_SERVICE_NAME" --watch
-        echo "deployed ${ZED_SERVICE_NAME} to ${ZED_KUBE_NAMESPACE}"
-
-        export ZED_SERVICE_NAME=api
-        export ZED_LOAD_BALANCER_SIZE_UNIT=$ZED_API_LOAD_BALANCER_SIZE_UNIT
-        export DATABASE_MAX_CONNECTIONS=60
-        envsubst < crates/collab/k8s/collab.template.yml | kubectl apply -f -
-        kubectl -n "$ZED_KUBE_NAMESPACE" rollout status "deployment/$ZED_SERVICE_NAME" --watch
-        echo "deployed ${ZED_SERVICE_NAME} to ${ZED_KUBE_NAMESPACE}"
+      run: "set -eu\nif [[ $GITHUB_REF_NAME = \"collab-production\" ]]; then\n  export ZED_KUBE_NAMESPACE=production\n\
+        \  export ZED_COLLAB_LOAD_BALANCER_SIZE_UNIT=10\n  export ZED_API_LOAD_BALANCER_SIZE_UNIT=2\n\
+        elif [[ $GITHUB_REF_NAME = \"collab-staging\" ]]; then\n  export ZED_KUBE_NAMESPACE=staging\n\
+        \  export ZED_COLLAB_LOAD_BALANCER_SIZE_UNIT=1\n  export ZED_API_LOAD_BALANCER_SIZE_UNIT=1\nelse\n\
+        \  echo \"cowardly refusing to deploy from an unknown branch\"\n  exit 1\nfi\n\necho \"Deploying\
+        \ collab:$GITHUB_SHA to $ZED_KUBE_NAMESPACE\"\n\nsource script/lib/deploy-helpers.sh\nexport_vars_for_environment\
+        \ \"$ZED_KUBE_NAMESPACE\"\n\nZED_DO_CERTIFICATE_ID=\"$(doctl compute certificate list --format\
+        \ ID --no-header)\"\nexport ZED_DO_CERTIFICATE_ID\nexport ZED_IMAGE_ID=\"registry.digitalocean.com/zed/collab:${GITHUB_SHA}\"\
+        \n\nexport ZED_SERVICE_NAME=collab\nexport ZED_LOAD_BALANCER_SIZE_UNIT=$ZED_COLLAB_LOAD_BALANCER_SIZE_UNIT\n\
+        export DATABASE_MAX_CONNECTIONS=850\nenvsubst < crates/collab/k8s/collab.template.yml | kubectl\
+        \ apply -f -\nkubectl -n \"$ZED_KUBE_NAMESPACE\" rollout status \"deployment/$ZED_SERVICE_NAME\"\
+        \ --watch\necho \"deployed ${ZED_SERVICE_NAME} to ${ZED_KUBE_NAMESPACE}\"\n\nexport ZED_SERVICE_NAME=api\n\
+        export ZED_LOAD_BALANCER_SIZE_UNIT=$ZED_API_LOAD_BALANCER_SIZE_UNIT\nexport DATABASE_MAX_CONNECTIONS=60\n\
+        envsubst < crates/collab/k8s/collab.template.yml | kubectl apply -f -\nkubectl -n \"$ZED_KUBE_NAMESPACE\"\
+        \ rollout status \"deployment/$ZED_SERVICE_NAME\" --watch\necho \"deployed ${ZED_SERVICE_NAME}\
+        \ to ${ZED_KUBE_NAMESPACE}\"\n"
 defaults:
   run:
     shell: bash -euxo pipefail {0}
